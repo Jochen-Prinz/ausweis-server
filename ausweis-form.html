@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Energie-Verbrauchsausweis</title>
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; margin: 0; padding: 16px; }
+    .card { max-width: 900px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 14px; }
+    h1 { margin-top: 0; font-size: 22px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .row-1 { grid-template-columns: 1fr; }
+    label { font-size: 14px; display: block; margin: 8px 0 4px; }
+    input, select, textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; }
+    .buttons { display: flex; gap: 10px; margin-top: 16px; }
+    button { padding: 10px 14px; border: 0; border-radius: 10px; cursor: pointer; }
+    .primary { background: #0e7aff; color: #fff; }
+    .ghost { background: #f3f6ff; }
+    .notice { background:#f7faff; border:1px solid #dbe7ff; padding:10px; border-radius:10px; font-size:13px; }
+    .ok { color: #0a7a2f; }
+    .err { color: #b00020; white-space: pre-wrap; }
+    .hide { display:none; }
+    .divider { height: 1px; background: #eee; margin: 16px 0; }
+  </style>
+  <script>
+    // === KONFIGURATION ===
+    const SUBMIT_ENDPOINT = "https://DEIN-API-ENDPUNKT/api/ausweis-submit"; // <- hier Render/Railway-URL rein
+    const CALENDLY_URL = "https://calendly.com/jochen-prinz-ventatio/erstkontakt";
+  </script>
+</head>
+<body>
+  <div class="card">
+    <h1>Energie-Verbrauchsausweis – Schnellprüfung & Datenerfassung</h1>
+    <p class="notice">Beantworte die Fragen Schritt für Schritt. Bei <b>Nein</b> erhältst du direkt einen Terminlink.</p>
+
+    <!-- Kaskade -->
+    <div id="step1">
+      <label>Wurde das Gebäude als Neubau errichtet oder umfassend saniert (nach EnEV/GEG)?</label>
+      <div class="buttons">
+        <button class="ghost" onclick="cascade(false, 'isNeubauOrUmfassendSaniert')">Nein</button>
+        <button class="primary" onclick="cascade(true, 'isNeubauOrUmfassendSaniert')">Ja</button>
+      </div>
+    </div>
+
+    <div id="step2" class="hide">
+      <label>Hat das Gebäude mindestens 5 Wohneinheiten <i>oder</i> ist es kein Wohngebäude?</label>
+      <div class="buttons">
+        <button class="ghost" onclick="cascade(false, 'units5OrMore')">Nein</button>
+        <button class="primary" onclick="cascade(true, 'units5OrMore')">Ja</button>
+      </div>
+    </div>
+
+    <div id="step3" class="hide">
+      <label>Liegt für die letzten 3 Jahre ein lückenloser Energieverbrauch vor?</label>
+      <div class="buttons">
+        <button class="ghost" onclick="cascade(false, 'has3YearsData')">Nein</button>
+        <button class="primary" onclick="cascade(true, 'has3YearsData')">Ja</button>
+      </div>
+    </div>
+
+    <div id="result" class="hide notice"></div>
+    <div class="divider"></div>
+
+    <!-- Formular -->
+    <form id="form" class="hide" onsubmit="return submitForm(event)">
+      <h3>Objektdaten</h3>
+      <div class="row">
+        <div><label>Straße</label><input name="street" required></div>
+        <div><label>PLZ</label><input name="zip" required></div>
+        <div><label>Ort</label><input name="city" required></div>
+        <div><label>Bundesland</label><input name="bundesland" required></div>
+        <div><label>Gebäudetyp</label>
+          <select name="buildingType" required>
+            <option value="">Bitte wählen</option>
+            <option>Mehrfamilienhaus</option>
+            <option>Einfamilienhaus</option>
+            <option>Zweifamilienhaus</option>
+            <option>Nichtwohngebäude</option>
+          </select>
+        </div>
+        <div><label>Wohneinheiten</label><input type="number" name="units" min="1" required></div>
+        <div><label>Beheizte Fläche (m²)</label><input type="number" name="heatedArea" min="1" required></div>
+        <div><label>Baujahr</label><input name="yearBuilt" required></div>
+      </div>
+
+      <h3>Anlagentechnik</h3>
+      <div class="row">
+        <div><label>Heizungssystem</label><input name="heatingSystem"></div>
+        <div><label>Energieträger</label><input name="energyCarrier"></div>
+        <div><label>Zentrale Warmwasserbereitung</label>
+          <select name="dhwCentral"><option value="true">Ja</option><option value="false">Nein</option></select>
+        </div>
+      </div>
+
+      <h3>Verbräuche (3 Jahre)</h3>
+      <div class="row">
+        <div><label>1. Zeitraum von</label><input type="date" name="c1_from" required></div>
+        <div><label>bis</label><input type="date" name="c1_to" required></div>
+        <div><label>Energieart</label><input name="c1_type" value="Gesamt" required></div>
+        <div><label>Menge</label><input type="number" step="0.01" name="c1_amount" required></div>
+        <div><label>Einheit</label><input name="c1_unit" value="kWh" required></div>
+        <div><label>Notiz</label><input name="c1_notes"></div>
+
+        <div><label>2. Zeitraum von</label><input type="date" name="c2_from" required></div>
+        <div><label>bis</label><input type="date" name="c2_to" required></div>
+        <div><label>Energieart</label><input name="c2_type" value="Gesamt" required></div>
+        <div><label>Menge</label><input type="number" step="0.01" name="c2_amount" required></div>
+        <div><label>Einheit</label><input name="c2_unit" value="kWh" required></div>
+        <div><label>Notiz</label><input name="c2_notes"></div>
+
+        <div><label>3. Zeitraum von</label><input type="date" name="c3_from" required></div>
+        <div><label>bis</label><input type="date" name="c3_to" required></div>
+        <div><label>Energieart</label><input name="c3_type" value="Gesamt" required></div>
+        <div><label>Menge</label><input type="number" step="0.01" name="c3_amount" required></div>
+        <div><label>Einheit</label><input name="c3_unit" value="kWh" required></div>
+        <div><label>Notiz</label><input name="c3_notes"></div>
+      </div>
+
+      <h3>Kontakt & Rechnung</h3>
+      <div class="row">
+        <div><label>Name</label><input name="ownerName" required></div>
+        <div><label>E-Mail</label><input name="ownerEmail" type="email" required></div>
+        <div><label>Telefon</label><input name="ownerPhone"></div>
+        <div><label>Rechnung – Name/Firma</label><input name="billingName"></div>
+        <div><label>Rechnung – E-Mail</label><input name="billingEmail" type="email"></div>
+        <div><label>Rechnung – Straße</label><input name="billingStreet"></div>
+        <div><label>Rechnung – PLZ</label><input name="billingZip"></div>
+        <div><label>Rechnung – Ort</label><input name="billingCity"></div>
+        <div><label>USt-IdNr.</label><input name="billingVatId"></div>
+      </div>
+
+      <div class="buttons">
+        <button type="submit" class="primary">Absenden</button>
+        <a class="ghost" href="mailto:Jochen.Prinz@ventatio.de?subject=Unterlagen%20Energieverbrauchsausweis">Stattdessen per E-Mail senden</a>
+      </div>
+
+      <p id="status" class="ok hide">✔️ Bestätigung versendet. Sie erhalten eine E-Mail mit PDF.</p>
+      <p id="error" class="err hide"></p>
+    </form>
+  </div>
+
+  <script>
+    const answers = {};
+    function cascade(val, key) {
+      answers[key] = val;
+      if (key === 'isNeubauOrUmfassendSaniert' && val === false) return showCalendly('Bei Neubau/umfassender Sanierung ist ein Bedarfsausweis nötig.');
+      if (key === 'isNeubauOrUmfassendSaniert' && val === true) document.getElementById('step2').classList.remove('hide');
+
+      if (key === 'units5OrMore') {
+        if (!val) return showCalendly('Unter 5 Wohneinheiten ist bei fehlenden Altverbräuchen meist ein Bedarfsausweis nötig.');
+        document.getElementById('step3').classList.remove('hide');
+      }
+
+      if (key === 'has3YearsData') {
+        const eligible = !!val;
+        const r = document.getElementById('result');
+        r.classList.remove('hide');
+        r.innerHTML = eligible
+          ? '✅ Verbrauchsausweis <b>zulässig</b>. Bitte erfassen Sie jetzt die Daten.'
+          : '❌ Ohne 3-Jahres-Verbrauch ist meist ein Bedarfsausweis nötig.';
+        // Formular nur zeigen, wenn zulässig
+        if (eligible) document.getElementById('form').classList.remove('hide');
+      }
+    }
+    function showCalendly(msg) {
+      const r = document.getElementById('result');
+      r.classList.remove('hide');
+      r.innerHTML = `❗ ${msg} <br><br><a href="${CALENDLY_URL}" target="_blank" rel="noreferrer">Hier Termin vereinbaren</a>`;
+      document.getElementById('form').classList.add('hide');
+      // Nächste Schritte ausblenden
+      document.getElementById('step2').classList.add('hide');
+      document.getElementById('step3').classList.add('hide');
+    }
+    function toFormData(formEl) {
+      const d = Object.fromEntries(new FormData(formEl).entries());
+      // Verbräuche zusammenbauen
+      const consumptions = [1,2,3].map(n => ({
+        periodStart: d[`c${n}_from`], periodEnd: d[`c${n}_to`],
+        energyType: d[`c${n}_type`], amount: d[`c${n}_amount`], unit: d[`c${n}_unit`],
+        notes: d[`c${n}_notes`] || ''
+      }));
+      const form = {
+        street:d.street, zip:d.zip, city:d.city, bundesland:d.bundesland, buildingType:d.buildingType,
+        units:+d.units, heatedArea:+d.heatedArea, yearBuilt:d.yearBuilt,
+        heatingSystem:d.heatingSystem, energyCarrier:d.energyCarrier, dhwCentral: d.dhwCentral==='true',
+        consumptions,
+        ownerName:d.ownerName, ownerEmail:d.ownerEmail, ownerPhone:d.ownerPhone||'',
+        billingName:d.billingName||'', billingEmail:d.billingEmail||d.ownerEmail, // billingEmail=ownerEmail Fallback
+        billingStreet:d.billingStreet||'', billingZip:d.billingZip||'', billingCity:d.billingCity||'',
+        billingVatId:d.billingVatId||''
+      };
+      return form;
+    }
+    async function submitForm(e) {
+      e.preventDefault();
+      document.getElementById('status').classList.add('hide');
+      document.getElementById('error').classList.add('hide');
+
+      const form = toFormData(e.target);
+      const result = { eligible: true, reason: 'ok' };
+      try {
+        const res = await fetch(SUBMIT_ENDPOINT, {
+          method:'POST',
+          headers:{ 'Content-Type':'application/json' },
+          body: JSON.stringify({ form, answers, result })
+        });
+        if (!res.ok) throw new Error(await res.text());
+        document.getElementById('status').classList.remove('hide');
+        e.target.reset();
+      } catch (err) {
+        const msg = (err && err.message) ? err.message : String(err);
+        const pretty = msg.includes('UnsupportedHttpVerb') ? 'Der Server akzeptiert POST nicht – bitte SUBMIT_ENDPOINT prüfen.' : msg;
+        const el = document.getElementById('error');
+        el.textContent = `Versand fehlgeschlagen: ${pretty}`;
+        el.classList.remove('hide');
+      }
+      return false;
+    }
+  </script>
+</body>
+</html>
